@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#212529">
     <link id="appIcon" rel="apple-touch-icon">
     <link id="favicon" rel="icon" type="image/png">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
 
@@ -495,13 +495,161 @@
         const btn = document.getElementById('resultSaveBtn');
         btn.disabled = true; btn.textContent = '저장 중...';
         try {
-            const canvas = await html2canvas(document.getElementById('resultCapture'), {backgroundColor:'#F8F9FA',scale:2,useCORS:true,logging:false});
+            // 결과 데이터 수집
+            const allItems = [];
+            for (const cat of CATEGORIES) {
+                const raw = await dbGet('tabData', cat);
+                const data = raw ? JSON.parse(raw) : [];
+                data.forEach(item => {
+                    if (item.qty > 0) allItems.push({ cat, name: item.name || '(이름없음)', qty: item.qty });
+                });
+            }
             const now = new Date();
+            const timeStr = now.toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'}) + ' ' +
+                now.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+
+            // Canvas 설정
+            const scale = 2;
+            const W = 375; // 논리 너비(px)
+            const padX = 16;
+            const rowH = 44;
+            const headerH = 100;
+            const footerH = allItems.length ? 70 : 0;
+            const catGroups = CATEGORIES.map(cat => ({cat, items: allItems.filter(i => i.cat === cat)})).filter(g => g.items.length);
+            const totalRows = catGroups.reduce((s, g) => s + 1 + g.items.length, 0); // 카테고리 헤더 + 아이템
+            const tableHeaderH = 40;
+            const emptyH = allItems.length ? 0 : 80;
+            const totalH = headerH + (allItems.length ? tableHeaderH + totalRows * rowH : emptyH) + footerH + 32;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = W * scale;
+            canvas.height = totalH * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(scale, scale);
+
+            // 배경
+            ctx.fillStyle = '#F8F9FA';
+            ctx.fillRect(0, 0, W, totalH);
+
+            // 헤더
+            ctx.fillStyle = '#111';
+            ctx.font = 'bold 20px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('📋 주문 결과', W/2, 48);
+            ctx.fillStyle = '#868E96';
+            ctx.font = '12px sans-serif';
+            ctx.fillText(timeStr, W/2, 70);
+
+            let y = headerH;
+
+            if (!allItems.length) {
+                ctx.fillStyle = '#868E96';
+                ctx.font = '14px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('수량이 입력된 상품이 없습니다.', W/2, y + 40);
+            } else {
+                // 카드 배경
+                const cardX = padX, cardW = W - padX*2;
+                const cardY = y;
+                const cardH = tableHeaderH + totalRows * rowH;
+                ctx.fillStyle = '#fff';
+                roundRect(ctx, cardX, cardY, cardW, cardH, 14);
+                ctx.fill();
+                ctx.strokeStyle = '#E9ECEF'; ctx.lineWidth = 1;
+                roundRect(ctx, cardX, cardY, cardW, cardH, 14);
+                ctx.stroke();
+
+                // 테이블 헤더
+                ctx.fillStyle = '#212529';
+                roundRectTop(ctx, cardX, cardY, cardW, tableHeaderH, 14);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 13px sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText('상품명', cardX + 44, cardY + 25);
+                ctx.textAlign = 'right';
+                ctx.fillText('수량', cardX + cardW - 13, cardY + 25);
+
+                let rowY = cardY + tableHeaderH;
+                let num = 1;
+                catGroups.forEach(g => {
+                    // 카테고리 헤더 행
+                    ctx.fillStyle = '#F8F9FA';
+                    ctx.fillRect(cardX, rowY, cardW, rowH);
+                    ctx.fillStyle = '#868E96';
+                    ctx.font = 'bold 11px sans-serif';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(g.cat, cardX + 13, rowY + rowH/2 + 4);
+                    rowY += rowH;
+
+                    g.items.forEach((item, ii) => {
+                        // 줄무늬
+                        if ((ii % 2) === 1) {
+                            ctx.fillStyle = '#FAFAFA';
+                            ctx.fillRect(cardX, rowY, cardW, rowH);
+                        }
+                        // 구분선
+                        ctx.strokeStyle = '#F1F3F5'; ctx.lineWidth = 1;
+                        ctx.beginPath(); ctx.moveTo(cardX, rowY); ctx.lineTo(cardX+cardW, rowY); ctx.stroke();
+
+                        // 번호
+                        ctx.fillStyle = '#ADB5BD';
+                        ctx.font = '11px sans-serif';
+                        ctx.textAlign = 'left';
+                        ctx.fillText(String(num++), cardX + 13, rowY + rowH/2 + 4);
+                        // 상품명
+                        ctx.fillStyle = '#212529';
+                        ctx.font = '500 14px sans-serif';
+                        ctx.fillText(item.name, cardX + 44, rowY + rowH/2 + 5);
+                        // 수량
+                        ctx.fillStyle = '#4D7CFF';
+                        ctx.font = 'bold 14px sans-serif';
+                        ctx.textAlign = 'right';
+                        ctx.fillText(item.qty + '개', cardX + cardW - 13, rowY + rowH/2 + 5);
+                        rowY += rowH;
+                    });
+                });
+
+                y = cardY + cardH + 12;
+
+                // 총 수량 푸터
+                const total = allItems.reduce((s,i) => s+i.qty, 0);
+                ctx.fillStyle = '#212529';
+                roundRect(ctx, cardX, y, cardW, 58, 12);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.font = '500 14px sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText('총 수량', cardX + 17, y + 34);
+                ctx.font = 'bold 24px sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(total + '개', cardX + cardW - 17, y + 36);
+            }
+
             const fn = `주문결과_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}.png`;
             const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = fn; a.click();
             showToast('📷 이미지가 저장되었어요!');
-        } catch(e) { showToast('저장 실패. 스크린샷을 이용해 주세요.'); }
+        } catch(e) { console.error(e); showToast('저장 실패. 스크린샷을 이용해 주세요.'); }
         finally { btn.disabled = false; btn.textContent = '📷 이미지 저장'; }
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x+r, y);
+        ctx.lineTo(x+w-r, y); ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+        ctx.lineTo(x+w, y+h-r); ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+        ctx.lineTo(x+r, y+h); ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+        ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x, y, x+r, y);
+        ctx.closePath();
+    }
+    function roundRectTop(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x+r, y);
+        ctx.lineTo(x+w-r, y); ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+        ctx.lineTo(x+w, y+h);
+        ctx.lineTo(x, y+h);
+        ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x, y, x+r, y);
+        ctx.closePath();
     }
 
     function showToast(msg) {
