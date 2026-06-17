@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>상품 주문</title>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="상품 주문">
+    <meta name="theme-color" content="#212529">
+    <link id="appIcon" rel="apple-touch-icon">
+    <link id="favicon" rel="icon" type="image/png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background: #F8F9FA;
+            font-family: sans-serif;
+            color: #212529;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .app-header {
+            flex-shrink: 0;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding-top: env(safe-area-inset-top, 0px);
+            height: calc(36px + env(safe-area-inset-top, 0px));
+            padding-bottom: 4px;
+        }
+        .app-header h1 { font-size: 15px; font-weight: 700; color: #111; }
+
+        .category-tabs {
+            flex-shrink: 0;
+            display: flex;
+            gap: 4px;
+            padding: 0 10px 4px;
+            scrollbar-width: none;
+        }
+        .category-tabs::-webkit-scrollbar { display: none; }
+        .cat-tab {
+            flex: 1;
+            height: 28px;
+            padding: 0;
+            border: 1.5px solid #E9ECEF;
+            border-radius: 14px;
+            background: #fff;
+            color: #868E96;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .cat-tab.active { background: #212529; border-color: #212529; color: #fff; }
+
+        /* 그리드 영역 */
+        .grid-area {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 0 8px 6px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 2열, 카드 고정 높이 */
+        .product-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+        }
+
+        /* ── 카드: 가로 레이아웃 ── */
+        .product-card {
+            background: #fff;
+            border-radius: 10px;
+            border: 1px solid #E9ECEF;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+            position: relative;
+            height: 80px;
+        }
+
+        /* 정사각형 사진 박스 — 카드 높이 = 사진 너비 */
+        .image-box {
+            flex-shrink: 0;
+            aspect-ratio: 1 / 1;   /* 정사각형 */
+            height: 100%;
+            position: relative;
+            background: #F1F3F5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .image-box img { width: 100%; height: 100%; object-fit: cover; position: absolute; top:0; left:0; }
+        .upload-hint { font-size: 9px; color: #ADB5BD; text-align: center; line-height: 1.4; }
+        .file-selector {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; cursor: pointer; z-index: 2;
+        }
+
+        /* 이름 + 버튼 */
+        .content-box {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 6px;
+        }
+
+        .name-input {
+            width: 100%;
+            border: 1px solid #E9ECEF;
+            border-radius: 5px;
+            padding: 0 5px;
+            font-size: 10px;
+            height: 20px;
+            outline: none;
+            background: #FAFAFA;
+            user-select: text;
+            min-width: 0;
+        }
+        .name-input:focus { border-color: #4D7CFF; background: #fff; }
+
+        .control-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            width: 100%;
+        }
+        .control-btn {
+            flex-shrink: 0;
+            width: 22px; height: 22px;
+            border: none; border-radius: 5px;
+            font-size: 13px; font-weight: 700;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .btn-dec { background: #F1F3F5; color: #495057; }
+        .btn-inc { background: #4D7CFF; color: #fff; }
+        .quantity-num {
+            font-size: 16px; font-weight: 700;
+            min-width: 20px; text-align: center;
+            color: #212529;
+        }
+
+        .delete-btn {
+            position: absolute; top: 3px; right: 3px;
+            width: 16px; height: 16px;
+            background: rgba(0,0,0,0.08); border-radius: 50%; border: none;
+            color: #868E96; font-size: 10px; font-weight: bold;
+            cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10;
+        }
+
+        /* 하단바 */
+        .bottom-bar {
+            flex-shrink: 0;
+            height: calc(48px + env(safe-area-inset-bottom, 0px));
+            background: #fff;
+            border-top: 1px solid #E9ECEF;
+            display: flex;
+            align-items: center;
+            padding: 0 10px calc(env(safe-area-inset-bottom, 0px)) 10px;
+            gap: 7px;
+        }
+        .action-btn {
+            height: 38px; border: none; border-radius: 10px;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .btn-reset  { width: 22%; background: #F1F3F5; color: #495057; }
+        .btn-add    { width: 42%; background: #EBF1FF; color: #4D7CFF; }
+        .btn-submit { width: 36%; background: #212529; color: #fff; }
+
+        /* 결과 화면 */
+        .result-screen {
+            display: none; position: fixed; top:0; left:0; right:0; bottom:0;
+            background: #F8F9FA; z-index: 999;
+            flex-direction: column;
+        }
+        .result-screen.active { display: flex; }
+        .result-scroll {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 0 16px;
+        }
+        .result-header { text-align:center; margin-bottom:18px; }
+        .result-header h1 { font-size:20px; font-weight:700; margin-bottom:4px; }
+        .result-header .time { font-size:12px; color:#868E96; }
+        .result-card { background:#fff; border-radius:14px; border:1px solid #E9ECEF; overflow:hidden; }
+        .result-card table { width:100%; border-collapse:collapse; }
+        .result-card thead tr { background:#212529; color:#fff; }
+        .result-card thead th { padding:11px 13px; font-size:13px; font-weight:600; text-align:left; }
+        .result-card thead th.col-qty { text-align:right; }
+        .result-card tbody tr { border-bottom:1px solid #F1F3F5; }
+        .result-card tbody tr:last-child { border-bottom:none; }
+        .result-card tbody tr:nth-child(even) { background:#FAFAFA; }
+        .result-card td { padding:11px 13px; font-size:14px; }
+        .result-card td.col-num { color:#ADB5BD; font-size:11px; width:28px; }
+        .result-card td.col-name { font-weight:500; }
+        .result-card td.col-qty { text-align:right; font-weight:700; color:#4D7CFF; }
+        .result-empty { text-align:center; padding:40px 16px; color:#868E96; font-size:14px; }
+        .result-footer { margin-top:12px; background:#212529; border-radius:12px; padding:15px 17px; display:flex; justify-content:space-between; align-items:center; color:#fff; }
+        .result-footer .label { font-size:14px; font-weight:500; }
+        .result-footer .total { font-size:24px; font-weight:700; }
+        /* 버튼바 — 스크롤 밖 고정, 홈 버튼 safe area 확보 */
+        .result-btn-row {
+            flex-shrink: 0;
+            display: flex;
+            gap: 9px;
+            padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 10px);
+            background: #F8F9FA;
+            border-top: 1px solid #E9ECEF;
+        }
+        .result-back-btn { flex:1; height:46px; background:#4D7CFF; color:#fff; border:none; border-radius:12px; font-size:15px; font-weight:600; cursor:pointer; }
+        .result-save-btn { flex:1; height:46px; background:#212529; color:#fff; border:none; border-radius:12px; font-size:15px; font-weight:600; cursor:pointer; }
+        .result-save-btn:disabled { opacity:.5; }
+
+        /* 스와이프 애니메이션 */
+        @keyframes slideInLeft {
+            from { opacity: 0; transform: translateX(40px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes slideInRight {
+            from { opacity: 0; transform: translateX(-40px); }
+            to   { opacity: 1; transform: translateX(0); }
+        }
+        .grid-area.swipe-left  .product-grid { animation: slideInLeft  0.22s ease; }
+        .grid-area.swipe-right .product-grid { animation: slideInRight 0.22s ease; }
+
+        .toast { display:none; position:fixed; bottom:70px; left:50%; transform:translateX(-50%); background:#212529; color:#fff; padding:9px 16px; border-radius:18px; font-size:13px; font-weight:600; z-index:9999; white-space:nowrap; }
+        .toast.show { display:block; }
+    </style>
+</head>
+<body>
+
+<div class="app-header"><h1>상품 주문</h1></div>
+
+<div class="category-tabs" id="categoryTabs">
+    <button class="cat-tab active" onclick="switchTab(this,'바')">바</button>
+    <button class="cat-tab" onclick="switchTab(this,'콘')">콘</button>
+    <button class="cat-tab" onclick="switchTab(this,'쭈쭈바')">쭈쭈바</button>
+    <button class="cat-tab" onclick="switchTab(this,'투게더')">투게더</button>
+    <button class="cat-tab" onclick="switchTab(this,'구슬외')">구슬외</button>
+</div>
+
+<div class="grid-area">
+    <div class="product-grid" id="productContainer"></div>
+</div>
+
+<div class="bottom-bar">
+    <button class="action-btn btn-reset" onclick="resetAll()">↺ 리셋</button>
+    <button class="action-btn btn-add" onclick="addProductCard()">➕ 상품 추가</button>
+    <button class="action-btn btn-submit" onclick="showResult()">✓ 결과</button>
+</div>
+
+<div class="result-screen" id="resultScreen">
+    <div class="result-scroll">
+        <div id="resultCapture">
+            <div style="height: 60px;"></div>
+            <div class="result-header">
+                <h1>📋 주문 결과</h1>
+                <div class="time" id="resultTime"></div>
+            </div>
+            <div class="result-card" id="resultCard"></div>
+            <div id="resultFooter"></div>
+            <div style="height: 200px;"></div>
+        </div>
+    </div>
+    <div class="result-btn-row">
+        <button class="result-back-btn" onclick="closeResult()">← 돌아가기</button>
+        <button class="result-save-btn" id="resultSaveBtn" onclick="saveResultImage()">📷 이미지 저장</button>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    const CATEGORIES = ['바','콘','쭈쭈바','투게더','구슬외'];
+    let currentTab = '바';
+    let db = null;
+
+    // ── IndexedDB 초기화 ──────────────────────────────
+    function initDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open('orderApp', 1);
+            req.onupgradeneeded = e => {
+                const d = e.target.result;
+                if (!d.objectStoreNames.contains('images')) d.createObjectStore('images');
+                if (!d.objectStoreNames.contains('tabData')) d.createObjectStore('tabData');
+            };
+            req.onsuccess = e => { db = e.target.result; resolve(); };
+            req.onerror = () => reject();
+        });
+    }
+
+    function dbSet(store, key, value) {
+        return new Promise(resolve => {
+            const tx = db.transaction(store, 'readwrite');
+            tx.objectStore(store).put(value, key);
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+        });
+    }
+
+    function dbGet(store, key) {
+        return new Promise(resolve => {
+            const tx = db.transaction(store, 'readonly');
+            const req = tx.objectStore(store).get(key);
+            req.onsuccess = () => resolve(req.result ?? null);
+            req.onerror = () => resolve(null);
+        });
+    }
+
+    function dbDelete(store, key) {
+        return new Promise(resolve => {
+            const tx = db.transaction(store, 'readwrite');
+            tx.objectStore(store).delete(key);
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+        });
+    }
+
+    // ── 탭 전환 ──────────────────────────────────────
+    function switchTab(el, name) {
+        saveCurrentTab().then(() => {
+            document.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
+            el.classList.add('active');
+            currentTab = name;
+            renderTab(name);
+        });
+    }
+
+    // ── 렌더 ─────────────────────────────────────────
+    async function renderTab(name) {
+        const c = document.getElementById('productContainer');
+        c.innerHTML = '';
+        const raw = await dbGet('tabData', name);
+        let data = raw ? JSON.parse(raw) : [];
+        if (!data.length) data = Array(12).fill(null).map(() => ({name:'',qty:0}));
+
+        for (let idx = 0; idx < data.length; idx++) {
+            const item = data[idx];
+            const imgSrc = await dbGet('images', name + '_' + idx) || '';
+            c.appendChild(createCardElement(item.name, item.qty, imgSrc));
+        }
+    }
+
+    // ── 저장 ─────────────────────────────────────────
+    async function saveCurrentTab() {
+        const cards = document.querySelectorAll('.product-card');
+        const data = [];
+        const imgPromises = [];
+
+        cards.forEach((card, idx) => {
+            const imgEl = card.querySelector('img');
+            const hasImg = imgEl.style.display !== 'none' && imgEl.src && imgEl.src !== window.location.href;
+            data.push({
+                name: card.querySelector('.name-input').value,
+                qty: parseInt(card.querySelector('.quantity-num').innerText) || 0
+            });
+            if (hasImg) {
+                imgPromises.push(dbSet('images', currentTab + '_' + idx, imgEl.src));
+            } else {
+                imgPromises.push(dbDelete('images', currentTab + '_' + idx));
+            }
+        });
+
+        // 카드 삭제 후 남은 이미지 잔류 방지 — 현재 카드 수 이후 인덱스 정리
+        const prevRaw = await dbGet('tabData', currentTab);
+        const prevCount = prevRaw ? JSON.parse(prevRaw).length : 0;
+        for (let i = cards.length; i < prevCount; i++) {
+            imgPromises.push(dbDelete('images', currentTab + '_' + i));
+        }
+
+        await Promise.all([
+            dbSet('tabData', currentTab, JSON.stringify(data)),
+            ...imgPromises
+        ]);
+    }
+
+    function saveData() { saveCurrentTab(); }
+
+    // ── 카드 생성 ─────────────────────────────────────
+    function createCardElement(name='', qty=0, imgSrc='') {
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        card.innerHTML = `
+            <button class="delete-btn" onclick="deleteCard(this)">×</button>
+            <div class="image-box">
+                <div class="upload-hint">＋<br>사진</div>
+                <img src="${imgSrc}" style="display:${imgSrc?'block':'none'};">
+                <input type="file" class="file-selector" accept="image/*" onchange="previewImage(this)">
+            </div>
+            <div class="content-box">
+                <input type="text" class="name-input" placeholder="상품명" value="${name.replace(/"/g,'&quot;')}" oninput="saveData()">
+                <div class="control-box">
+                    <button class="control-btn btn-dec" onclick="updateQty(this,-1)">−</button>
+                    <div class="quantity-num">${qty}</div>
+                    <button class="control-btn btn-inc" onclick="updateQty(this,1)">+</button>
+                </div>
+            </div>`;
+        return card;
+    }
+
+    function addProductCard() {
+        document.getElementById('productContainer').appendChild(createCardElement());
+        saveData();
+    }
+
+    function deleteCard(btn) { btn.closest('.product-card').remove(); saveData(); }
+
+    function updateQty(btn, amount) {
+        const el = btn.parentElement.querySelector('.quantity-num');
+        let v = parseInt(el.innerText) + amount;
+        if (v < 0) v = 0;
+        el.innerText = v;
+        saveData();
+    }
+
+    function previewImage(input) {
+        if (!input.files || !input.files[0]) return;
+        const reader = new FileReader();
+        const box = input.parentElement;
+        reader.onload = async e => {
+            box.querySelector('img').src = e.target.result;
+            box.querySelector('img').style.display = 'block';
+            const hint = box.querySelector('.upload-hint');
+            if (hint) hint.style.display = 'none';
+            // IndexedDB에 즉시 영구 저장
+            const cards = Array.from(document.querySelectorAll('.product-card'));
+            const idx = cards.indexOf(box.closest('.product-card'));
+            if (idx !== -1) await dbSet('images', currentTab + '_' + idx, e.target.result);
+            saveData();
+        };
+        reader.readAsDataURL(input.files[0]);
+    }
+
+    function resetAll() {
+        if (confirm('이 탭의 모든 수량을 0으로 초기화할까요?')) {
+            document.querySelectorAll('.quantity-num').forEach(el => el.innerText = '0');
+            saveData();
+        }
+    }
+
+    async function showResult() {
+        await saveCurrentTab();
+        const allItems = [];
+        for (const cat of CATEGORIES) {
+            const raw = await dbGet('tabData', cat);
+            const data = raw ? JSON.parse(raw) : [];
+            data.forEach(item => {
+                if (item.qty > 0) allItems.push({ cat, name: item.name || '(이름없음)', qty: item.qty });
+            });
+        }
+        const now = new Date();
+        document.getElementById('resultTime').innerText =
+            now.toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'}) + ' ' +
+            now.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+        const cardEl = document.getElementById('resultCard');
+        const footerEl = document.getElementById('resultFooter');
+        if (!allItems.length) {
+            cardEl.innerHTML = `<div class="result-empty">수량이 입력된 상품이 없습니다.</div>`;
+            footerEl.innerHTML = '';
+        } else {
+            let rows = '', num = 1;
+            CATEGORIES.forEach(cat => {
+                const items = allItems.filter(i => i.cat === cat);
+                if (!items.length) return;
+                rows += `<tr style="background:#F8F9FA"><td colspan="3" style="padding:7px 13px;font-size:11px;font-weight:700;color:#868E96;">${cat}</td></tr>`;
+                items.forEach(i => { rows += `<tr><td class="col-num">${num++}</td><td class="col-name">${i.name}</td><td class="col-qty">${i.qty}개</td></tr>`; });
+            });
+            cardEl.innerHTML = `<table><thead><tr><th></th><th>상품명</th><th class="col-qty">수량</th></tr></thead><tbody>${rows}</tbody></table>`;
+            const total = allItems.reduce((s,i) => s+i.qty, 0);
+            footerEl.innerHTML = `<div class="result-footer"><span class="label">총 수량</span><span class="total">${total}개</span></div>`;
+        }
+        document.getElementById('resultScreen').classList.add('active');
+        document.querySelector('.result-scroll').scrollTo(0,0);
+    }
+
+    function closeResult() { document.getElementById('resultScreen').classList.remove('active'); }
+
+    async function saveResultImage() {
+        const btn = document.getElementById('resultSaveBtn');
+        btn.disabled = true; btn.textContent = '저장 중...';
+        try {
+            const canvas = await html2canvas(document.getElementById('resultCapture'), {backgroundColor:'#F8F9FA',scale:2,useCORS:true,logging:false});
+            const now = new Date();
+            const fn = `주문결과_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}.png`;
+            const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = fn; a.click();
+            showToast('📷 이미지가 저장되었어요!');
+        } catch(e) { showToast('저장 실패. 스크린샷을 이용해 주세요.'); }
+        finally { btn.disabled = false; btn.textContent = '📷 이미지 저장'; }
+    }
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    (function() {
+        const c = document.createElement('canvas'); c.width = c.height = 192;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#212529'; ctx.beginPath(); ctx.roundRect(0,0,192,192,40); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 90px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🛒', 96, 100);
+        const url = c.toDataURL('image/png');
+        document.getElementById('appIcon').href = url;
+        document.getElementById('favicon').href = url;
+    })();
+
+    (function() {
+        const m = {name:'상품 주문',short_name:'상품 주문',start_url:'.',display:'standalone',background_color:'#F8F9FA',theme_color:'#212529',icons:[{src:document.getElementById('appIcon').href,sizes:'192x192',type:'image/png'}]};
+        const l = document.createElement('link'); l.rel = 'manifest';
+        l.href = URL.createObjectURL(new Blob([JSON.stringify(m)],{type:'application/manifest+json'}));
+        document.head.appendChild(l);
+    })();
+
+    if ('serviceWorker' in navigator) {
+        const sw = `self.addEventListener('install',e=>{self.skipWaiting();});self.addEventListener('fetch',e=>{e.respondWith(fetch(e.request).catch(()=>new Response('')));});`;
+        navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw],{type:'application/javascript'}))).catch(()=>{});
+    }
+
+    // ── 앱 시작 ───────────────────────────────────────
+    initDB().then(() => renderTab(currentTab));
+
+    // ── 탭 스와이프 ───────────────────────────────────
+    let touchStartX = 0;
+    let touchStartY = 0;
+    document.getElementById('productContainer').addEventListener('touchstart', e => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    document.getElementById('productContainer').addEventListener('touchend', e => {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx)) return;
+        const idx = CATEGORIES.indexOf(currentTab);
+        const gridArea = document.querySelector('.grid-area');
+        if (dx < 0 && idx < CATEGORIES.length - 1) {
+            gridArea.classList.remove('swipe-left','swipe-right');
+            void gridArea.offsetWidth;
+            gridArea.classList.add('swipe-left');
+            const next = document.querySelectorAll('.cat-tab')[idx + 1];
+            switchTab(next, CATEGORIES[idx + 1]);
+            next.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        } else if (dx > 0 && idx > 0) {
+            gridArea.classList.remove('swipe-left','swipe-right');
+            void gridArea.offsetWidth;
+            gridArea.classList.add('swipe-right');
+            const prev = document.querySelectorAll('.cat-tab')[idx - 1];
+            switchTab(prev, CATEGORIES[idx - 1]);
+            prev.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+    }, { passive: true });
+</script>
+</body>
+</html>
