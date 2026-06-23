@@ -426,7 +426,12 @@
     })();
 
     // DB 초기화 후 패널 빌드
-    initDB().then(() => buildPanels()).catch(() => buildPanels()); // DB 실패해도 앱은 동작
+    initDB().then(() => buildPanels()).catch(() => buildPanels());
+
+    // 서비스워커 등록 (오프라인 지원)
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
 </script>
 </body>
 </html>
